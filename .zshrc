@@ -71,9 +71,11 @@ if [[ -z "$CLAUDECODE" && -z "$AI_AGENT" && -z "$CLAUDE_CODE_ENTRYPOINT" ]]; the
 
   # Root-cause kill: strip inherited DIRENV_* before launching Claude so its shell
   # snapshot and every Bash-tool shell start clean, regardless of guard/resume timing.
+  # env execs the binary from PATH directly (it can't see shell functions), so no
+  # `command` is needed; macOS has /usr/bin/command but Linux doesn't.
   claude() {
     env -u DIRENV_DIR -u DIRENV_DIFF -u DIRENV_FILE -u DIRENV_WATCHES DIRENV_LOG_FORMAT= \
-      command claude "$@"
+      claude "$@"
   }
 fi
 
