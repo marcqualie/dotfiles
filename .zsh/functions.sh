@@ -5,8 +5,11 @@ cds() {
 }
 
 cd() {
-  builtin cd $1
+  builtin cd "$@" || return
+  # loadenv's exit status reflects its last env check, not whether cd worked,
+  # so don't let it leak out (it made `cd dir && ...` silently fail).
   loadenv
+  return 0
 }
 
 cdabs() {
