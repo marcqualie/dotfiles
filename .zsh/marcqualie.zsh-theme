@@ -74,35 +74,43 @@ function aws_vault_info() {
 # Nerd Font glyph built via octal to keep this file ASCII, like repo-context.sh.
 SSH_ICON=$(printf '\363\260\214\230')  # U+F0318  nf-md-lan_connect
 #
-# Herdr tabs (HC_TERMINAL_ID set) are spawned by the local herdr-core daemon,
-# never by sshd, so they don't inherit SSH_CONNECTION even when viewed over ssh.
-# For those, check for a `herdr-core connect` client whose parent is an
-# sshd-session, i.e. someone attached remotely. Note the tab may be viewed
+# Multiplexer daemons spawn their shells themselves, never via sshd, so those
+# shells don't inherit SSH_CONNECTION even when viewed over ssh:
+#   - Herdr tabs (HC_TERMINAL_ID set): remote viewers run `herdr-core connect`.
+#   - Rex blocks (REX_BLOCK set; TERM_PROGRAM=rex is lost inside tmux): remote
+#     clients bridge in with `ssh host rex ... __internal dial-stdio`.
+# _ssh_viewer checks for a process matching the pattern whose parent is an
+# sshd-session, i.e. someone attached remotely. Note the terminal may be viewed
 # locally at the same time; this only knows a remote viewer exists. pgrep
-# costs ~30ms per call, so the answer is cached for 10s.
-function _herdr_ssh_viewer() {
-  if (( EPOCHSECONDS - ${_herdr_ssh_checked:-0} >= 10 )); then
-    _herdr_ssh_checked=$EPOCHSECONDS
-    _herdr_ssh_remote=
+# costs ~30ms per call, so the answer is cached per pattern for 10s. (No
+# `pgrep -q`: procps-ng on Linux doesn't support it.)
+typeset -gA _ssh_viewer_checked _ssh_viewer_found
+function _ssh_viewer() {
+  local pattern=$1
+  if (( EPOCHSECONDS - ${_ssh_viewer_checked[$pattern]:-0} >= 10 )); then
+    _ssh_viewer_checked[$pattern]=$EPOCHSECONDS
+    _ssh_viewer_found[$pattern]=
     local sshd_pids
     sshd_pids=$(pgrep -d, sshd-session) &&
-      pgrep -qf -P "$sshd_pids" 'herdr-core connect' &&
-      _herdr_ssh_remote=1
+      pgrep -f -P "$sshd_pids" "$pattern" >/dev/null &&
+      _ssh_viewer_found[$pattern]=1
   fi
-  [[ -n $_herdr_ssh_remote ]]
+  [[ -n ${_ssh_viewer_found[$pattern]} ]]
 }
 
-# Orca terminals are likely viewed remotely, and like Herdr tabs they don't come
+# Orca terminals are likely viewed remotely, and like Herdr/Rex they don't come
 # from sshd, so they always show the host. TERM_PROGRAM alone would miss tmux
 # inside Orca, which overwrites it; the terminal handle survives that.
 #
 # Sets REPLY rather than echoing so it runs in the current shell (no $(...)
-# subshell) and the Herdr cache above survives between prompts.
+# subshell) and the _ssh_viewer cache above survives between prompts.
 function ssh_info() {
   REPLY=
   if [[ -n "$SSH_CONNECTION" || -n "$SSH_TTY" ]] ||
      [[ -n "$ORCA_TERMINAL_HANDLE" || "$TERM_PROGRAM" == Orca ]] ||
-     { [[ -n "$HC_TERMINAL_ID" ]] && _herdr_ssh_viewer; }; then
+     { [[ -n "$HC_TERMINAL_ID" ]] && _ssh_viewer 'herdr-core connect'; } ||
+     { [[ -n "$REX_BLOCK" || "$TERM_PROGRAM" == rex ]] &&
+       _ssh_viewer 'rex.* __internal dial-stdio'; }; then
     REPLY=" %F{yellow}${SSH_ICON} ${HOST%%.*}%f"
   fi
 }
