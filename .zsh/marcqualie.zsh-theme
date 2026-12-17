@@ -68,11 +68,14 @@ function aws_vault_info() {
 }
 
 # "<icon> <host>" in yellow when this shell was reached over ssh, so it's
-# obvious which machine a remote session is on. SSH_CONNECTION also reaches new
-# tmux panes via tmux's default update-environment when attaching over ssh.
+# obvious which machine a remote session is on. Any user other than
+# PROMPT_DEFAULT_USER is shown faded as "<user>@<host>". SSH_CONNECTION also
+# reaches new tmux panes via tmux's default update-environment when attaching
+# over ssh.
 #
 # Nerd Font glyph built via octal to keep this file ASCII, like repo-context.sh.
 SSH_ICON=$(printf '\363\260\214\230')  # U+F0318  nf-md-lan_connect
+: ${PROMPT_DEFAULT_USER:=marc}
 #
 # Multiplexer daemons spawn their shells themselves, never via sshd, so those
 # shells don't inherit SSH_CONNECTION even when viewed over ssh:
@@ -111,7 +114,11 @@ function ssh_info() {
      { [[ -n "$HC_TERMINAL_ID" ]] && _ssh_viewer 'herdr-core connect'; } ||
      { [[ -n "$REX_BLOCK" || "$TERM_PROGRAM" == rex ]] &&
        _ssh_viewer 'rex.* __internal dial-stdio'; }; then
-    REPLY=" %F{yellow}${SSH_ICON} ${HOST%%.*}%f"
+    # Prefix "user@" in faded grey when not the usual user (e.g. the agent
+    # account), so the host stays the prominent part.
+    local user_at=
+    [[ $USERNAME != "$PROMPT_DEFAULT_USER" ]] && user_at="%F{240}${USERNAME}@%F{yellow}"
+    REPLY=" %F{yellow}${SSH_ICON} ${user_at}${HOST%%.*}%f"
   fi
 }
 
